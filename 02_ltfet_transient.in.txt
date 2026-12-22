@@ -1,0 +1,89 @@
+go atlas
+
+set xge=0.4
+
+mesh space.mult=1.0
+
+x.mesh loc=0.000 spac=0.005
+x.mesh loc=0.030 spac=0.002
+x.mesh loc=0.033 spac=0.001
+x.mesh loc=0.034 spac=0.001
+x.mesh loc=0.080 spac=0.004
+x.mesh loc=0.090 spac=0.004
+x.mesh loc=0.140 spac=0.002
+x.mesh loc=0.170 spac=0.005
+
+y.mesh loc=0.000 spac=0.005
+y.mesh loc=0.037 spac=0.001
+y.mesh loc=0.040 spac=0.0005
+y.mesh loc=0.050 spac=0.001
+y.mesh loc=0.150 spac=0.020
+y.mesh loc=0.250 spac=0.040
+
+region num=1 material=Silicon x.min=0.000 x.max=0.030 y.min=0.000 y.max=0.040
+region num=2 material=Silicon x.min=0.000 x.max=0.090 y.min=0.040 y.max=0.050
+region num=3 material=SiGe x.comp=0.4 x.min=0.090 x.max=0.140 y.min=0.040 y.max=0.050
+region num=4 material=Silicon x.min=0.140 x.max=0.170 y.min=0.040 y.max=0.050
+region num=5 material=HfO2 x.min=0.030 x.max=0.033 y.min=0.000 y.max=0.040
+region num=6 material=HfO2 x.min=0.033 x.max=0.080 y.min=0.037 y.max=0.040
+region num=7 material=Oxide x.min=0.033 x.max=0.080 y.min=0.000 y.max=0.037
+region num=8 material=Oxide x.min=0.080 x.max=0.090 y.min=0.000 y.max=0.040
+region num=9 material=HfO2 x.min=0.090 x.max=0.140 y.min=0.037 y.max=0.040
+region num=10 material=Oxide x.min=0.090 x.max=0.140 y.min=0.000 y.max=0.037
+region num=11 material=Oxide x.min=0.140 x.max=0.170 y.min=0.000 y.max=0.040
+region num=12 material=Oxide x.min=0.000 x.max=0.170 y.min=0.050 y.max=0.150
+region num=13 material=Silicon x.min=0.000 x.max=0.170 y.min=0.150 y.max=0.250
+
+electrode name=source x.min=0.000 x.max=0.000 y.min=0.000 y.max=0.050
+electrode name=gate1 x.min=0.033 x.max=0.080 y.min=0.000 y.max=0.037
+electrode name=gate2 x.min=0.090 x.max=0.140 y.min=0.000 y.max=0.037
+electrode name=drain x.min=0.170 x.max=0.170 y.min=0.040 y.max=0.050
+electrode name=substrate bottom
+
+doping uniform p.type conc=1e15 region=2
+doping uniform p.type conc=5e18 region=3
+doping uniform p.type conc=1e20 x.min=0.000 x.max=0.034 y.min=0.000 y.max=0.050
+doping uniform n.type conc=1e20 x.min=0.140 x.max=0.170 y.min=0.040 y.max=0.050
+doping uniform p.type conc=1e15 region=13
+
+material material=HfO2 permittivity=25
+material material=Silicon taun0=100e-9 taup0=100e-9 me.tunnel=0.3 mh.tunnel=0.2
+material material=SiGe me.tunnel=0.3 mh.tunnel=0.2
+
+contact name=gate1 workfunction=4.6
+contact name=gate2 workfunction=4.6
+
+models print fermi bgn srh cvt bbt.nonlocal
+method newton
+
+output con.band val.band e.field band.param charge
+
+solve init
+save outf=ltfet_init.str
+
+solve vsource=0 v2=0 v3=0 vdrain=0
+
+log outf=ltfet_transient.log
+
+solve vdrain=1 v2=0 v3=-2 ramptime=1e-10 tstop=10e-9 tstep=1e-12
+save outf=w1.str
+
+solve vdrain=0 v2=0.5 v3=-0.5 ramptime=1e-10 tstop=20e-9 tstep=1e-12
+save outf=h1.str
+
+solve vdrain=1 v2=2 v3=0 ramptime=1e-10 tstop=30e-9 tstep=1e-12
+save outf=r1.str
+
+solve vdrain=0 v2=0 v3=2 ramptime=1e-10 tstop=40e-9 tstep=1e-12
+save outf=w0.str
+
+solve vdrain=0 v2=0.5 v3=-0.5 ramptime=1e-10 tstop=50e-9 tstep=1e-12
+save outf=h0.str
+
+solve vdrain=1 v2=2 v3=0 ramptime=1e-10 tstop=60e-9 tstep=1e-12
+save outf=r0.str
+
+log off
+save outf=ltfet_final.str
+
+quit

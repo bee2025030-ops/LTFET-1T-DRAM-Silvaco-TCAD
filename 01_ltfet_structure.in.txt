@@ -1,0 +1,74 @@
+go atlas
+
+# ==============================================================================
+# LTFET 1T DRAM with SiGe storage pocket  (Kamal, Kamal, Singh - IEEE TED 68(6) 2021)
+# Units: um.  y increases DOWNWARD in ATLAS (y=0 is the top of the device).
+# Layout (nm):  source 0-20 | T_TUN strip 20-24 | HfO2 24-27 | Gate1 27-77 |
+#               gap 77-87 (L_GAP=10) | Gate2 87-137 (SiGe pocket below) | drain 142-177
+# Vertical (nm): headroom 0-30 | Si film 30-40 (T_Si=10) | BOX 40-140 | substrate 140-190
+# ==============================================================================
+
+# ---------------- 1. MESH ----------------
+mesh space.mult=1.0
+
+x.mesh loc=0.000 spac=0.004
+x.mesh loc=0.020 spac=0.002
+x.mesh loc=0.024 spac=0.001
+x.mesh loc=0.027 spac=0.001
+x.mesh loc=0.077 spac=0.002
+x.mesh loc=0.087 spac=0.002
+x.mesh loc=0.137 spac=0.003
+x.mesh loc=0.142 spac=0.004
+x.mesh loc=0.177 spac=0.004
+
+y.mesh loc=0.000 spac=0.003
+y.mesh loc=0.027 spac=0.001
+y.mesh loc=0.030 spac=0.001
+y.mesh loc=0.040 spac=0.001
+y.mesh loc=0.140 spac=0.020
+y.mesh loc=0.190 spac=0.030
+
+# Non-local BTBT mesh (needed by bbt.nonlocal). If your Atlas version rejects
+# these 2 statements, delete them - Atlas then builds its own tunnelling mesh.
+qtx.mesh loc=0.000 spac=0.004
+qtx.mesh loc=0.020 spac=0.002
+qtx.mesh loc=0.027 spac=0.001
+qtx.mesh loc=0.077 spac=0.004
+qtx.mesh loc=0.137 spac=0.004
+qtx.mesh loc=0.177 spac=0.004
+qty.mesh loc=0.000 spac=0.003
+qty.mesh loc=0.027 spac=0.001
+qty.mesh loc=0.030 spac=0.001
+qty.mesh loc=0.040 spac=0.001
+
+# ---------------- 2. REGIONS (later statements overwrite earlier ones) ----------------
+region num=1  material=Silicon x.min=0.000 x.max=0.177 y.min=0.140 y.max=0.190
+region num=2  material=SiO2    x.min=0.000 x.max=0.177 y.min=0.040 y.max=0.140
+region num=3  material=Silicon x.min=0.000 x.max=0.177 y.min=0.030 y.max=0.040
+region num=4  material=SiO2    x.min=0.000 x.max=0.177 y.min=0.000 y.max=0.030
+region num=5  material=Silicon x.min=0.000 x.max=0.020 y.min=0.000 y.max=0.030
+region num=6  material=SiGe    x.min=0.087 x.max=0.137 y.min=0.030 y.max=0.040 x.comp=0.4
+region num=7  material=Silicon x.min=0.020 x.max=0.024 y.min=0.000 y.max=0.030
+region num=8  material=HfO2    x.min=0.024 x.max=0.027 y.min=0.000 y.max=0.030
+region num=9  material=HfO2    x.min=0.027 x.max=0.137 y.min=0.027 y.max=0.030
+region num=10 material=Silicon x.min=0.142 x.max=0.177 y.min=0.000 y.max=0.030
+
+# ---------------- 3. ELECTRODES ----------------
+electrode name=source    x.min=0.000 x.max=0.020 y.min=0.000 y.max=0.000
+electrode name=gread     x.min=0.027 x.max=0.077 y.min=0.000 y.max=0.027
+electrode name=gwrite     x.min=0.087 x.max=0.137 y.min=0.000 y.max=0.027
+electrode name=drain     x.min=0.142 x.max=0.177 y.min=0.000 y.max=0.000
+electrode name=substrate bottom
+
+# ---------------- 4. DOPING (Table I) ----------------
+doping uniform p.type conc=1e15 region=1
+doping uniform p.type conc=1e15 region=3
+doping uniform p.type conc=1e15 region=7
+doping uniform p.type conc=5e18 region=6
+doping uniform p.type conc=1e20 x.min=0.000 x.max=0.020 y.min=0.000 y.max=0.040
+doping uniform n.type conc=1e20 x.min=0.137 x.max=0.177 y.min=0.000 y.max=0.040
+
+struct outfile=ltfet_structure.str
+tonyplot ltfet_structure.str
+
+quit

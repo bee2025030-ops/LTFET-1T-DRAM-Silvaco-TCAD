@@ -1,0 +1,258 @@
+go atlas
+
+# ==============================================================================
+# LTFET 1T DRAM with SiGe storage pocket  (Kamal, Kamal, Singh - IEEE TED 68(6) 2021)
+# Units: um.  y increases DOWNWARD in ATLAS (y=0 is the top of the device).
+# Layout (nm):  source 0-20 | T_TUN strip 20-24 | HfO2 24-27 | Gate1 27-77 |
+#               gap 77-87 (L_GAP=10) | Gate2 87-137 (SiGe pocket below) | drain 142-177
+# Vertical (nm): headroom 0-30 | Si film 30-40 (T_Si=10) | BOX 40-140 | substrate 140-190
+# ==============================================================================
+
+# ---------------- 1. MESH ----------------
+mesh space.mult=1.0
+
+x.mesh loc=0.000 spac=0.004
+x.mesh loc=0.020 spac=0.002
+x.mesh loc=0.024 spac=0.001
+x.mesh loc=0.027 spac=0.001
+x.mesh loc=0.077 spac=0.002
+x.mesh loc=0.087 spac=0.002
+x.mesh loc=0.137 spac=0.003
+x.mesh loc=0.142 spac=0.004
+x.mesh loc=0.177 spac=0.004
+
+y.mesh loc=0.000 spac=0.003
+y.mesh loc=0.027 spac=0.001
+y.mesh loc=0.030 spac=0.001
+y.mesh loc=0.040 spac=0.001
+y.mesh loc=0.140 spac=0.020
+y.mesh loc=0.190 spac=0.030
+
+# Non-local BTBT mesh (needed by bbt.nonlocal). If your Atlas version rejects
+# these 2 statements, delete them - Atlas then builds its own tunnelling mesh.
+qtx.mesh loc=0.000 spac=0.004
+qtx.mesh loc=0.020 spac=0.002
+qtx.mesh loc=0.027 spac=0.001
+qtx.mesh loc=0.077 spac=0.004
+qtx.mesh loc=0.137 spac=0.004
+qtx.mesh loc=0.177 spac=0.004
+qty.mesh loc=0.000 spac=0.003
+qty.mesh loc=0.027 spac=0.001
+qty.mesh loc=0.030 spac=0.001
+qty.mesh loc=0.040 spac=0.001
+
+# ---------------- 2. REGIONS (later statements overwrite earlier ones) ----------------
+region num=1  material=Silicon x.min=0.000 x.max=0.177 y.min=0.140 y.max=0.190
+region num=2  material=SiO2    x.min=0.000 x.max=0.177 y.min=0.040 y.max=0.140
+region num=3  material=Silicon x.min=0.000 x.max=0.177 y.min=0.030 y.max=0.040
+region num=4  material=SiO2    x.min=0.000 x.max=0.177 y.min=0.000 y.max=0.030
+region num=5  material=Silicon x.min=0.000 x.max=0.020 y.min=0.000 y.max=0.030
+region num=6  material=SiGe    x.min=0.087 x.max=0.137 y.min=0.030 y.max=0.040 x.comp=0.4
+region num=7  material=Silicon x.min=0.020 x.max=0.024 y.min=0.000 y.max=0.030
+region num=8  material=HfO2    x.min=0.024 x.max=0.027 y.min=0.000 y.max=0.030
+region num=9  material=HfO2    x.min=0.027 x.max=0.137 y.min=0.027 y.max=0.030
+region num=10 material=Silicon x.min=0.142 x.max=0.177 y.min=0.000 y.max=0.030
+
+# ---------------- 3. ELECTRODES ----------------
+electrode name=source    x.min=0.000 x.max=0.020 y.min=0.000 y.max=0.000
+electrode name=gread     x.min=0.027 x.max=0.077 y.min=0.000 y.max=0.027
+electrode name=gwrite     x.min=0.087 x.max=0.137 y.min=0.000 y.max=0.027
+electrode name=drain     x.min=0.142 x.max=0.177 y.min=0.000 y.max=0.000
+electrode name=substrate bottom
+
+# ---------------- 4. DOPING (Table I) ----------------
+doping uniform p.type conc=1e15 region=1
+doping uniform p.type conc=1e15 region=3
+doping uniform p.type conc=1e15 region=7
+doping uniform p.type conc=5e18 region=6
+doping uniform p.type conc=1e20 x.min=0.000 x.max=0.020 y.min=0.000 y.max=0.040
+doping uniform n.type conc=1e20 x.min=0.137 x.max=0.177 y.min=0.000 y.max=0.040
+
+# ---------------- 5. MATERIALS / CONTACTS ----------------
+material material=HfO2    permittivity=25
+material material=Silicon taun0=1e-7 taup0=1e-7 me.tunnel=0.3 mh.tunnel=0.2
+material material=SiGe    me.tunnel=0.3 mh.tunnel=0.2
+
+contact name=gread workfunction=4.6
+contact name=gwrite workfunction=4.6
+
+# ---------------- 6. MODELS (paper Sec. II) ----------------
+# Fermi statistics, bandgap narrowing, SRH (100 ns), Auger, Lombardi (cvt) mobility,
+# non-local band-to-band tunnelling.
+models fermi bgn srh auger cvt bbt.nonlocal print
+# Optional (check your Atlas manual for the exact keyword in your version):
+#   - Schenk trap-assisted tunnelling (paper uses it, defaults)
+#   - Bohm quantum potential (BQP). Leave OFF for the first run: it is heavy
+#     and often hurts convergence.
+# 85 C / 105 C retention:  models ... temperature=358   (or 378)
+
+method newton trap maxtraps=10
+
+# hole concentration in the middle of the SiGe storage pocket, recorded in the log vs time
+probe name=pstore p.conc x=0.112 y=0.035
+
+# ---------------- RETENTION ----------------
+# For each stored state: write, hold at (0 V, 0.5 V, -0.5 V) and apply a short (3 ns)
+# read pulse at logarithmically spaced hold times, then return to hold.
+# Read current of state 1 and state 0 vs hold time -> run plot_retention.py afterwards.
+# RT = hold time at which I_R1 / I_R0 falls to 10 (one order of magnitude).
+
+# ===================== state '1' =====================
+solve init
+log outfile=ltfet_ret_state1.log
+# write 1
+solve vdrain=1.0 vgread=0.0 vgwrite=-2.0 ramptime=1e-10 tstep=1e-12 tstop=1.00000000000000e-08
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=1.10000000000000e-07
+# read pulse after 1e-07 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=1.13000000000000e-07
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=1.13500000000000e-07
+solve tstep=1e-10 tstop=3.10000000000000e-07
+# read pulse after 3e-07 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=3.13000000000000e-07
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=3.13500000000000e-07
+solve tstep=1e-10 tstop=1.01000000000000e-06
+# read pulse after 1e-06 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=1.01300000000000e-06
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=1.01350000000000e-06
+solve tstep=1e-10 tstop=3.01000000000000e-06
+# read pulse after 3e-06 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=3.01300000000000e-06
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=3.01350000000000e-06
+solve tstep=1e-10 tstop=1.00100000000000e-05
+# read pulse after 1e-05 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=1.00130000000000e-05
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=1.00135000000000e-05
+solve tstep=1e-10 tstop=3.00100000000000e-05
+# read pulse after 3e-05 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=3.00130000000000e-05
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=3.00135000000000e-05
+solve tstep=1e-10 tstop=1.00010000000000e-04
+# read pulse after 0.0001 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=1.00013000000000e-04
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=1.00013500000000e-04
+solve tstep=1e-10 tstop=3.00010000000000e-04
+# read pulse after 0.0003 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=3.00013000000000e-04
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=3.00013500000000e-04
+solve tstep=1e-10 tstop=1.00001000000000e-03
+# read pulse after 0.001 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=1.00001300000000e-03
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=1.00001350000000e-03
+solve tstep=1e-10 tstop=3.00001000000000e-03
+# read pulse after 0.003 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=3.00001300000000e-03
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=3.00001350000000e-03
+solve tstep=1e-10 tstop=1.00000100000000e-02
+# read pulse after 0.01 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=1.00000130000000e-02
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=1.00000135000000e-02
+solve tstep=1e-10 tstop=3.00000100000000e-02
+# read pulse after 0.03 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=3.00000130000000e-02
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=3.00000135000000e-02
+solve tstep=1e-10 tstop=1.00000010000000e-01
+# read pulse after 0.1 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=1.00000013000000e-01
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=1.00000013500000e-01
+solve tstep=1e-10 tstop=3.00000010000000e-01
+# read pulse after 0.3 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=3.00000013000000e-01
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=3.00000013500000e-01
+solve tstep=1e-10 tstop=1.00000001000000e+00
+# read pulse after 1 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=1.00000001300000e+00
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=1.00000001350000e+00
+solve tstep=1e-10 tstop=3.00000001000000e+00
+# read pulse after 3 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=3.00000001300000e+00
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=3.00000001350000e+00
+solve tstep=1e-10 tstop=1.00000000100000e+01
+# read pulse after 10 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=1.00000000130000e+01
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=1.00000000135000e+01
+log off
+
+extract init infile="ltfet_ret_state1.log"
+extract name="Id_state1" curve(time,abs(i."drain")) outfile="Id_state1.dat"
+
+# ===================== state '0' =====================
+solve init
+log outfile=ltfet_ret_state0.log
+# write 0
+solve vdrain=0.0 vgread=0.0 vgwrite=2.0 ramptime=1e-10 tstep=1e-12 tstop=1.00000000000000e-08
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=1.10000000000000e-07
+# read pulse after 1e-07 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=1.13000000000000e-07
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=1.13500000000000e-07
+solve tstep=1e-10 tstop=3.10000000000000e-07
+# read pulse after 3e-07 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=3.13000000000000e-07
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=3.13500000000000e-07
+solve tstep=1e-10 tstop=1.01000000000000e-06
+# read pulse after 1e-06 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=1.01300000000000e-06
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=1.01350000000000e-06
+solve tstep=1e-10 tstop=3.01000000000000e-06
+# read pulse after 3e-06 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=3.01300000000000e-06
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=3.01350000000000e-06
+solve tstep=1e-10 tstop=1.00100000000000e-05
+# read pulse after 1e-05 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=1.00130000000000e-05
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=1.00135000000000e-05
+solve tstep=1e-10 tstop=3.00100000000000e-05
+# read pulse after 3e-05 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=3.00130000000000e-05
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=3.00135000000000e-05
+solve tstep=1e-10 tstop=1.00010000000000e-04
+# read pulse after 0.0001 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=1.00013000000000e-04
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=1.00013500000000e-04
+solve tstep=1e-10 tstop=3.00010000000000e-04
+# read pulse after 0.0003 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=3.00013000000000e-04
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=3.00013500000000e-04
+solve tstep=1e-10 tstop=1.00001000000000e-03
+# read pulse after 0.001 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=1.00001300000000e-03
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=1.00001350000000e-03
+solve tstep=1e-10 tstop=3.00001000000000e-03
+# read pulse after 0.003 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=3.00001300000000e-03
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=3.00001350000000e-03
+solve tstep=1e-10 tstop=1.00000100000000e-02
+# read pulse after 0.01 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=1.00000130000000e-02
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=1.00000135000000e-02
+solve tstep=1e-10 tstop=3.00000100000000e-02
+# read pulse after 0.03 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=3.00000130000000e-02
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=3.00000135000000e-02
+solve tstep=1e-10 tstop=1.00000010000000e-01
+# read pulse after 0.1 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=1.00000013000000e-01
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=1.00000013500000e-01
+solve tstep=1e-10 tstop=3.00000010000000e-01
+# read pulse after 0.3 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=3.00000013000000e-01
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=3.00000013500000e-01
+solve tstep=1e-10 tstop=1.00000001000000e+00
+# read pulse after 1 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=1.00000001300000e+00
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=1.00000001350000e+00
+solve tstep=1e-10 tstop=3.00000001000000e+00
+# read pulse after 3 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=3.00000001300000e+00
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=3.00000001350000e+00
+solve tstep=1e-10 tstop=1.00000000100000e+01
+# read pulse after 10 s of hold
+solve vdrain=1.0 vgread=2.0 vgwrite=0.0 ramptime=1e-10 tstep=1e-12 tstop=1.00000000130000e+01
+solve vdrain=0.0 vgread=0.5 vgwrite=-0.5 ramptime=1e-10 tstep=1e-12 tstop=1.00000000135000e+01
+log off
+
+extract init infile="ltfet_ret_state0.log"
+extract name="Id_state0" curve(time,abs(i."drain")) outfile="Id_state0.dat"
+
+tonyplot Id_state1.dat Id_state0.dat -overlay
+
+quit
