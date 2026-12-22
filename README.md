@@ -73,17 +73,6 @@ The simulation decks incorporate models including:
 
 Additional models and their activation status are documented in the respective simulation decks.
 
-## Results and Analysis
-
-Simulation results and extracted parameters will be presented here.
-
-Key performance metrics:
-
-- Read current ratio (IR1/IR0)
-- Retention time (RT)
-- Sense margin (SM)
-- Hole concentration in the SiGe storage region
-
 ## Tools and Technologies
 
 - Silvaco ATLAS TCAD
